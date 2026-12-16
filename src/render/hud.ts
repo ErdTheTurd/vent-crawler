@@ -5,7 +5,7 @@ import { drawText, wrapLines } from './font';
 import { pal } from './palette';
 
 /** Hands sit low; leave room for the story box above them. */
-export const HANDS_RESERVE = 44;
+export const HANDS_RESERVE = 40;
 
 export function drawHands(
   ctx: CanvasRenderingContext2D,
