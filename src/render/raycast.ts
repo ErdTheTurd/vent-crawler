@@ -1,0 +1,220 @@
+import { FLASHLIGHT_RANGE, FOV } from '../game/constants';
+import { cellAt, isSolid } from '../game/map';
+import type { Cell, Enemy, Player, VentMap } from '../game/types';
+import { sampleTex, texColor, TEX, type WallTex } from './textures';
+
+export interface RayHit {
+  dist: number;
+  wallX: number;
+  side: number;
+  cell: Cell;
+  id: number;
+}
+
+export function castRay(map: VentMap, px: number, py: number, angle: number, maxDist: number): RayHit {
+  const sin = Math.sin(angle);
+  const cos = Math.cos(angle);
+  let mapX = Math.floor(px);
+  let mapY = Math.floor(py);
+  const deltaDistX = Math.abs(1 / (cos || 1e-6));
+  const deltaDistY = Math.abs(1 / (sin || 1e-6));
+  let stepX = 0;
+  let stepY = 0;
+  let sideDistX = 0;
+  let sideDistY = 0;
+  if (cos < 0) {
+    stepX = -1;
+    sideDistX = (px - mapX) * deltaDistX;
+  } else {
+    stepX = 1;
+    sideDistX = (mapX + 1 - px) * deltaDistX;
+  }
+  if (sin < 0) {
+    stepY = -1;
+    sideDistY = (py - mapY) * deltaDistY;
+  } else {
+    stepY = 1;
+    sideDistY = (mapY + 1 - py) * deltaDistY;
+  }
+  let hit = false;
+  let side = 0;
+  let dist = maxDist;
+  let cell: Cell = 1;
+  for (let i = 0; i < 64; i++) {
+    if (sideDistX < sideDistY) {
+      sideDistX += deltaDistX;
+      mapX += stepX;
+      side = 0;
+    } else {
+      sideDistY += deltaDistY;
+      mapY += stepY;
+      side = 1;
+    }
+    cell = cellAt(map, mapX + 0.5, mapY + 0.5) as Cell;
+    if (isSolid(cell)) {
+      hit = true;
+      break;
+    }
+  }
+  if (hit) {
+    dist = side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY;
+    dist = Math.max(0.0001, dist);
+  }
+  const wallX = side === 0 ? py + dist * sin : px + dist * cos;
+  const frac = wallX - Math.floor(wallX);
+  return { dist, wallX: frac, side, cell, id: mapY * map.w + mapX };
+}
+
+function wallTex(cell: number, id: number): WallTex {
+  if (cell === 2) return TEX.grate;
+  if (cell === 3) return TEX.rivet;
+  if (cell === 5) return TEX.fan;
+  // Solid duct walls: mix seams, lights, and occasional fan housing.
+  const variant = ((id * 17) ^ (id >> 3)) & 7;
+  if (variant === 0) return TEX.light;
+  if (variant === 1 || variant === 2) return TEX.rivet;
+  if (variant === 3) return TEX.fan;
+  return TEX.wall;
+}
+
+export function renderView(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  map: VentMap,
+  player: Player,
+  enemies: Enemy[],
+  flash: number,
+): void {
+  ctx.fillStyle = '#0a0a14';
+  ctx.fillRect(0, 0, w, h);
+  const pitchOff = Math.floor(player.pitch * h * 1.8);
+  const halfH = Math.floor(h / 2) + pitchOff;
+  const zbuf = new Float32Array(w);
+
+  for (let col = 0; col < w; col++) {
+    const camX = (2 * col) / w - 1;
+    const angle = player.angle + Math.atan(camX * Math.tan(FOV / 2));
+    const hit = castRay(map, player.x, player.y, angle, FLASHLIGHT_RANGE);
+    zbuf[col] = hit.dist;
+    const dist = hit.dist;
+    const lineH = Math.min(h * 2, Math.floor((h * 0.85) / dist));
+    const drawStart = Math.max(0, -lineH / 2 + halfH);
+    const drawEnd = Math.min(h, lineH / 2 + halfH);
+    const tex = wallTex(hit.cell, hit.id);
+    const shade = Math.max(0.15, 1 - dist / FLASHLIGHT_RANGE) * (hit.side ? 0.82 : 1);
+    const flashBoost = flash > 0 ? 1.2 : 1;
+    for (let y = Math.floor(drawStart); y < drawEnd; y++) {
+      const v = (y - (-lineH / 2 + halfH)) / lineH;
+      const ch = sampleTex(tex, hit.wallX, v);
+      ctx.fillStyle = texColor(ch, shade * flashBoost);
+      ctx.fillRect(col, y, 1, 1);
+    }
+    const ceilStart = 0;
+    const ceilEnd = Math.floor(drawStart);
+    for (let y = ceilStart; y < ceilEnd; y++) {
+      const v = y / halfH;
+      const ch = sampleTex(TEX.ceil, (col / w) * 2, v * 0.5);
+      ctx.fillStyle = texColor(ch, 0.45 * (1 - v * 0.3));
+      ctx.fillRect(col, y, 1, 1);
+    }
+    const floorStart = Math.floor(drawEnd);
+    for (let y = floorStart; y < h; y++) {
+      const v = (y - halfH) / (h - halfH);
+      const ch = sampleTex(TEX.floor, (col / w) * 2 + player.x * 0.1, v * 0.8 + player.y * 0.1);
+      const fd = dist * 0.4 + v * 3;
+      const sh = Math.max(0.2, 1 - fd / FLASHLIGHT_RANGE);
+      ctx.fillStyle = texColor(ch, sh);
+      ctx.fillRect(col, y, 1, 1);
+    }
+  }
+
+  drawSprites(ctx, w, h, map, player, enemies, zbuf, halfH, pitchOff);
+}
+
+function drawSprites(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  map: VentMap,
+  player: Player,
+  enemies: Enemy[],
+  zbuf: Float32Array,
+  halfH: number,
+  pitchOff: number,
+): void {
+  const sprites: { x: number; y: number; dist: number; kind: string }[] = [];
+  for (let iy = 0; iy < map.h; iy++) {
+    for (let ix = 0; ix < map.w; ix++) {
+      const c = map.cells[iy * map.w + ix]!;
+      if (c === 7 || c === 8) {
+        sprites.push({ x: ix + 0.5, y: iy + 0.5, dist: 0, kind: c === 7 ? 'pickup' : 'exit' });
+      }
+    }
+  }
+  for (const e of enemies) {
+    if (e.hp <= 0) continue;
+    sprites.push({ x: e.x, y: e.y, dist: 0, kind: e.kind });
+  }
+  for (const s of sprites) {
+    s.dist = (player.x - s.x) ** 2 + (player.y - s.y) ** 2;
+  }
+  sprites.sort((a, b) => b.dist - a.dist);
+
+  const sin = Math.sin(player.angle);
+  const cos = Math.cos(player.angle);
+
+  for (const s of sprites) {
+    const spriteX = s.x - player.x;
+    const spriteY = s.y - player.y;
+    const invDet = 1 / (cos * 0.66 - sin * 0);
+    const transformX = invDet * (0.66 * spriteX - 0 * spriteY);
+    const transformY = invDet * (-0 * spriteX + cos * spriteY);
+    if (transformY <= 0.1) continue;
+    const spriteScreenX = Math.floor((w / 2) * (1 + transformX / transformY));
+    const spriteH = Math.abs(Math.floor(h / transformY));
+    const drawStartY = -spriteH / 2 + halfH + pitchOff * 0;
+    const spriteW = spriteH;
+    const drawStartX = -spriteW / 2 + spriteScreenX;
+    const bm = spriteBitmap(s.kind);
+    const sh = Math.max(0.25, 1 - transformY / FLASHLIGHT_RANGE);
+    for (let stripe = 0; stripe < spriteW; stripe++) {
+      const sx = Math.floor(((stripe + drawStartX - spriteScreenX) / spriteW) * bm[0]!.length);
+      if (stripe + drawStartX < 0 || stripe + drawStartX >= w) continue;
+      if (transformY >= zbuf[Math.floor(stripe + drawStartX)]!) continue;
+      for (let row = 0; row < bm.length; row++) {
+        const ch = bm[row]![sx];
+        if (!ch || ch === '.') continue;
+        const py = Math.floor(drawStartY + (row / bm.length) * spriteH);
+        if (py < 0 || py >= h) continue;
+        ctx.fillStyle = texColor(ch, sh);
+        ctx.fillRect(stripe + drawStartX, py, 1, 1);
+      }
+    }
+  }
+}
+
+function spriteBitmap(kind: string): string[] {
+  if (kind === 'rat') {
+    return [
+      '..KKkkKK..',
+      '.KkkkkkkK.',
+      'KkKkkKkkKk',
+      'KkknnkkkKk',
+      '.KkkkkkkK.',
+    ];
+  }
+  if (kind === 'drone') {
+    return [
+      '..yyyyyy..',
+      '.yYYYYYYy.',
+      'yYrYYYYrYy',
+      'yYYYYYYYYy',
+      'yYYYbbYYYy',
+    ];
+  }
+  if (kind === 'pickup') {
+    return ['...yyyy...', '..yYYYy..', '.yYbbYYy.', '.ybbbbYy.'];
+  }
+  return ['..GGGG..', '.GggggG.', 'GggggggG', '.GggggG.'];
+}
