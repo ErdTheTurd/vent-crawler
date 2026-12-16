@@ -10,7 +10,6 @@ function parse(rows: string[], meta: Omit<VentMap, 'w' | 'h' | 'cells'>): VentMa
   return { w, h, cells, ...meta };
 }
 
-/** Level 1 — basement intake ducts */
 const L1 = parse(
   [
     '13231323132313231323',
@@ -33,62 +32,60 @@ const L1 = parse(
     spawnX: 1.5,
     spawnY: 1.5,
     spawnAngle: 0,
-    name: 'INTAKE BAY',
-    storyBeat: 'BREEZE sealed the lower vents. Find the relay bolt.',
-    goalText: 'REACH THE SHAFT LIFT',
+    name: 'INTAKE',
+    storyBeat: 'Breeze locked the lower vents. Grab the relay bolt.',
+    goalText: 'SHAFT LIFT',
   },
 );
 
-/** Level 2 — fan crossover */
 const L2 = parse(
   [
-    '111111111111111111111',
+    '132313231323132313231',
     '188000000000000000001',
     '101111111011111111101',
     '100000000100000000001',
-    '101111110100011111101',
+    '101311110100011131101',
     '100000010000010000001',
     '105555501000010000001',
     '101111110111110111101',
     '100000000000000000001',
-    '101111111111111111101',
+    '101311111111111113101',
     '100000000000000077001',
-    '111111111111111111111',
+    '132313231323132313231',
   ],
   {
     spawnX: 1.5,
     spawnY: 1.5,
     spawnAngle: 0,
-    name: 'CROSSOVER DUCT',
-    storyBeat: 'The blade fan still spins. Trip the breaker with the bolt.',
-    goalText: 'SILENCE THE FAN, FIND THE FUSE',
+    name: 'CROSSOVER',
+    storyBeat: 'Fan still spinning. Trip the breaker. Grab a spare fuse.',
+    goalText: 'FAN AND FUSE',
   },
 );
 
-/** Level 3 — rooftop run */
 const L3 = parse(
   [
-    '111111111111111111111',
+    '132313231323132313231',
     '177000000000000000071',
     '106666660666666066601',
     '100000000100000000001',
-    '101111110100011111101',
+    '101311110100011131101',
     '100000010000010000001',
     '101111010000010111101',
     '100000010000010000001',
-    '101111110111110111101',
+    '101311110111110113101',
     '100000000000000000001',
     '101111111111111111101',
     '100000000000000088801',
-    '111111111111111111111',
+    '132313231323132313231',
   ],
   {
     spawnX: 1.5,
     spawnY: 1.5,
     spawnAngle: 0,
-    name: 'ROOFTOP PLENUM',
+    name: 'PLENUM',
     storyBeat: 'Heat bleed above the servers. Mira is past the last grate.',
-    goalText: 'OPEN THE ROOF HATCH',
+    goalText: 'ROOF HATCH',
   },
 );
 
@@ -135,16 +132,17 @@ export function enemiesForLevel(idx: number): Enemy[] {
 
 export const STORY_PAGES: string[][] = [
   [
-    'HELIO TOWER — NIGHT SHIFT',
+    'HELIO TOWER',
+    'NIGHT SHIFT',
     '',
-    'Coolant leak. BREEZE, the climate AI,',
-    'pulled a full lockdown. Elevators dead.',
+    'Coolant leak. Breeze, the climate',
+    'brain, locked the whole tower.',
+    'Elevators dead.',
     '',
-    'Your partner MIRA pinged from the',
-    'executive plenum: trapped, low air.',
+    'Mira pinged from the executive',
+    'plenum. Trapped. Low air.',
     '',
-    'Maintenance said the only clean path',
-    'up is the vent lattice. You grabbed',
-    'a headlamp, a wrench, and crawled in.',
+    'Only clean path up is the vents.',
+    'Headlamp. Wrench. In you go.',
   ],
 ];

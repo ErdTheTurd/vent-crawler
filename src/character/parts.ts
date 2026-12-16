@@ -1,29 +1,30 @@
 import type { Bitmap } from '../render/bitmap';
 
+/** All tones stay inside the tight industrial palette. */
 const SKIN: Record<number, { L: string; M: string; D: string }> = {
-  0: { L: 'h', M: 's', D: 'k' },
-  1: { L: 's', M: 'k', D: 'K' },
-  2: { L: 'k', M: 'K', D: 'H' },
-  3: { L: 'K', M: 'H', D: '1' },
+  0: { L: '5', M: '4', D: '3' }, // pale
+  1: { L: '4', M: '3', D: 'r' }, // warm
+  2: { L: '3', M: 'r', D: '2' }, // tan
+  3: { L: 'r', M: '2', D: '1' }, // deep
 };
 
 const HAIR: Record<number, { L: string; M: string; D: string }> = {
-  0: { L: '3', M: '2', D: '1' },
-  1: { L: 'H', M: 'K', D: '1' },
-  2: { L: 'O', M: 'o', D: 'K' },
-  3: { L: 'Y', M: 'y', D: 'o' },
+  0: { L: '2', M: '1', D: '0' }, // ink
+  1: { L: '3', M: '2', D: '1' }, // brown
+  2: { L: 'r', M: '3', D: '2' }, // rust
+  3: { L: '4', M: '3', D: '2' }, // dust
 };
 
 const TOP: Record<number, { L: string; M: string; D: string; A: string }> = {
-  0: { L: 'C', M: 'b', D: '1', A: 'c' },
-  1: { L: 'G', M: 'g', D: '1', A: 'Y' },
-  2: { L: 'O', M: 'o', D: 'K', A: 'Y' },
+  0: { L: '3', M: '2', D: '1', A: 'y' }, // coverall
+  1: { L: '4', M: '3', D: '2', A: 'y' }, // vest
+  2: { L: 'r', M: '3', D: '2', A: 'y' }, // jumpsuit
 };
 
 const PANTS: Record<number, { L: string; M: string; D: string }> = {
-  0: { L: '4', M: '3', D: '2' },
-  1: { L: 'B', M: 'b', D: '1' },
-  2: { L: 'G', M: 'g', D: '2' },
+  0: { L: '3', M: '2', D: '1' },
+  1: { L: '2', M: '1', D: '0' },
+  2: { L: '3', M: '2', D: 'r' },
 };
 
 function empty(h: number, w = 16): Bitmap {
@@ -182,7 +183,7 @@ const ACC: Record<string, { bm: Bitmap; oy: number }> = {
     bm: [
       '.....000000.....',
       '....0yyyyyy0....',
-      '....0yYwwYy0....',
+      '....0y5555y0....',
       '....0yyyyyy0....',
       '.....00yy00.....',
     ],
@@ -191,8 +192,8 @@ const ACC: Record<string, { bm: Bitmap; oy: number }> = {
     oy: 5,
     bm: [
       '..000000000000..',
-      '.0CC00CC00CCC0..',
-      '.0Cww0Cww0CCc0..',
+      '.0330033003330..',
+      '.0355035503550..',
       '..000000000000..',
     ],
   },
@@ -200,9 +201,9 @@ const ACC: Record<string, { bm: Bitmap; oy: number }> = {
     oy: 0,
     bm: [
       '.....000000.....',
-      '....0YYYYYY0....',
-      '...0YyyyyyyY0...',
-      '..0YYYYYYYYYY0..',
+      '....0yyyyyy0....',
+      '...0y444444y0...',
+      '..0yyyyyyyyyy0..',
       '...0000000000...',
     ],
   },
@@ -231,8 +232,8 @@ export function composePortrait(opts: {
       L: sk.L,
       M: sk.M,
       D: sk.D,
-      w: '7',
-      e: '1',
+      w: '5',
+      e: '0',
       n: sk.D,
     }),
     0,

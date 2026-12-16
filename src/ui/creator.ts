@@ -4,18 +4,18 @@ import type { Accessory, CharacterData, HairColor, HairStyle, OutfitPants, Outfi
 import { DEFAULT_CHARACTER } from '../character/types';
 import { drawBitmap } from '../render/bitmap';
 import { drawText, drawTextCentered } from '../render/font';
-import { pal } from '../render/palette';
+import { palSolid } from '../render/palette';
 
 const FIELDS = ['name', 'skin', 'hairStyle', 'hairColor', 'top', 'pants', 'accessory'] as const;
 type Field = (typeof FIELDS)[number];
 
 const SKIN_L = ['PALE', 'WARM', 'TAN', 'DEEP'];
 const HAIR_S_L = ['BUZZ', 'PART', 'MOHAWK'];
-const HAIR_C_L = ['INK', 'BROWN', 'COPPER', 'BLOND'];
-const TOP_L = ['CYAN COVER', 'GREEN VEST', 'ORANGE SUIT'];
-const PANT_L = ['GREY WORK', 'OVERALLS', 'OLIVE CARGO'];
+const HAIR_C_L = ['INK', 'BROWN', 'RUST', 'DUST'];
+const TOP_L = ['COVERALL', 'VEST', 'JUMPSUIT'];
+const PANT_L = ['WORK', 'OVERALLS', 'CARGO'];
 const ACC_L: Accessory[] = ['none', 'headlamp', 'goggles', 'hardhat'];
-const ACC_LABEL = ['NONE', 'HEADLAMP', 'GOGGLES', 'HARD HAT'];
+const ACC_LABEL = ['NONE', 'LAMP', 'GOGGLES', 'HARDHAT'];
 
 export class CharacterCreator {
   fieldIdx = 0;
@@ -71,8 +71,7 @@ export class CharacterCreator {
     if (f === 'pants') this.data.pants = wrapIdx(this.data.pants, dir, 3) as OutfitPants;
     if (f === 'accessory') {
       const i = ACC_L.indexOf(this.data.accessory);
-      const ni = (i + dir + ACC_L.length) % ACC_L.length;
-      this.data.accessory = ACC_L[ni]!;
+      this.data.accessory = ACC_L[(i + dir + ACC_L.length) % ACC_L.length]!;
     }
   }
 
@@ -83,11 +82,20 @@ export class CharacterCreator {
   }
 
   draw(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    ctx.fillStyle = pal('0');
-    ctx.fillRect(0, 0, w, h);
-  drawTextCentered(ctx, 'TECH PROFILE', w / 2, 12, 'Y', 2, '1');
+    // Board already painted by renderer; stamp a form title
+    drawTextCentered(ctx, 'TECH PROFILE', w / 2, 18, '1', 2, null);
+    // Pencil underline
+    ctx.fillStyle = palSolid('r');
+    ctx.fillRect(w / 2 - 50, 34, 100, 1);
+
     const portrait = composePortrait(this.data);
-    drawBitmap(ctx, portrait, 14, 28, 4);
+    // Photo clipped under tape
+    ctx.fillStyle = palSolid('2');
+    ctx.fillRect(14, 42, 70, 110);
+    drawBitmap(ctx, portrait, 16, 44, 3);
+    ctx.fillStyle = palSolid('3');
+    ctx.fillRect(12, 40, 74, 5);
+    ctx.fillRect(12, 148, 74, 5);
 
     const lines: [string, string][] = [
       ['NAME', this.nameEdit ? `${this.nameBuf}_` : this.data.name],
@@ -98,22 +106,27 @@ export class CharacterCreator {
       ['PANTS', PANT_L[this.data.pants]!],
       ['GEAR', ACC_LABEL[ACC_L.indexOf(this.data.accessory)]!],
     ];
-    const x0 = 118;
     let y = 48;
     for (let i = 0; i < lines.length; i++) {
       const [lab, val] = lines[i]!;
       const active = FIELDS[i] === this.field;
-      drawText(ctx, lab, x0, y, active ? 'Y' : '4', 1, active ? '1' : null);
-      drawText(ctx, val, x0 + 72, y, active ? '7' : '5', 1);
+      if (active) {
+        ctx.fillStyle = palSolid('y');
+        ctx.fillRect(100, y - 2, 140, 11);
+      }
+      drawText(ctx, lab, 104, y, active ? '1' : '2', 1, null);
+      drawText(ctx, val, 160, y, '1', 1, null);
       y += 14;
     }
-    drawTextCentered(ctx, 'ENTER: SAVE AND CRAWL', w / 2, h - 28, '6', 1);
-    drawTextCentered(ctx, 'ARROWS: PICK   LEFT/RIGHT: CHANGE', w / 2, h - 14, '3', 1);
+    drawTextCentered(ctx, 'ENTER ON GEAR TO SAVE', w / 2, h - 26, '1', 1, null);
+    drawTextCentered(ctx, 'ARROWS CHANGE', w / 2, h - 14, '2', 1, null);
     if (this.nameEdit) {
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillStyle = 'rgba(14,12,10,0.7)';
       ctx.fillRect(0, 0, w, h);
-      drawTextCentered(ctx, 'TYPE NAME', w / 2, h / 2 - 20, 'Y', 2);
-      drawTextCentered(ctx, this.nameBuf || '_', w / 2, h / 2, '7', 2);
+      ctx.fillStyle = palSolid('4');
+      ctx.fillRect(40, h / 2 - 24, w - 80, 40);
+      drawTextCentered(ctx, 'TYPE NAME', w / 2, h / 2 - 16, '1', 1, null);
+      drawTextCentered(ctx, this.nameBuf || '_', w / 2, h / 2, '1', 2, null);
     }
   }
 }

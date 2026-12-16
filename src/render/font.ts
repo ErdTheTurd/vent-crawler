@@ -1,4 +1,4 @@
-import { pal } from './palette';
+import { palSolid } from './palette';
 
 /** 5×7 hand-cut glyphs, monospace. */
 const GLYPHS: Record<string, string[]> = {
@@ -61,7 +61,7 @@ export function drawText(
   text: string,
   x: number,
   y: number,
-  color = '7',
+  color = '5',
   scale = 1,
   shadow: string | null = '0',
 ): void {
@@ -77,7 +77,7 @@ export function drawText(
 }
 
 function drawGlyph(ctx: CanvasRenderingContext2D, g: string[], x: number, y: number, color: string, scale: number): void {
-  ctx.fillStyle = pal(color);
+  ctx.fillStyle = palSolid(color);
   for (let row = 0; row < g.length; row++) {
     const line = g[row]!;
     for (let col = 0; col < line.length; col++) {
@@ -93,7 +93,7 @@ export function drawTextCentered(
   text: string,
   cx: number,
   y: number,
-  color = '7',
+  color = '5',
   scale = 1,
   shadow: string | null = '0',
 ): void {

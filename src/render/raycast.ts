@@ -69,11 +69,12 @@ function wallTex(cell: number, id: number): WallTex {
   if (cell === 2) return TEX.grate;
   if (cell === 3) return TEX.rivet;
   if (cell === 5) return TEX.fan;
-  // Solid duct walls: mix seams, lights, and occasional fan housing.
+  // Break repeating tiles: mix panels, lights, fan housings, worn alt metal.
   const variant = ((id * 17) ^ (id >> 3)) & 7;
   if (variant === 0) return TEX.light;
   if (variant === 1 || variant === 2) return TEX.rivet;
   if (variant === 3) return TEX.fan;
+  if (variant === 4 || variant === 5) return TEX.wallAlt;
   return TEX.wall;
 }
 

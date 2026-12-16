@@ -2,7 +2,7 @@ import { Sfx } from './audio/sfx';
 import { loadCharacter } from './character/storage';
 import type { CharacterData } from './character/types';
 import { DT, MAX_FRAME_DT, VIEW_H, VIEW_W } from './game/constants';
-import { createGame, setCharacter, startLevel, stepGame } from './game/sim';
+import { createGame, drainFx, setCharacter, startLevel, stepGame } from './game/sim';
 import { InputManager } from './input/input';
 import { GameRenderer } from './render/gameRenderer';
 import { CharacterCreator } from './ui/creator';
@@ -46,11 +46,22 @@ const PRESETS: Record<string, CharacterData> = {
 
 const params = new URLSearchParams(location.search);
 if (import.meta.env.DEV && params.get('shots') === '1') {
-  setCharacter(state, { ...state.character, name: 'TECH' });
+  setCharacter(state, PRESETS.a!);
   startLevel(state, 0);
   state.mode = 'play';
-  state.message = 'BREEZE sealed the lower vents. Find the relay bolt.';
+  state.message = 'Breeze locked the lower vents. Grab the relay bolt.';
   state.messageT = 99;
+}
+if (import.meta.env.DEV && params.get('shots') === 'dead') {
+  setCharacter(state, PRESETS.a!);
+  startLevel(state, 0);
+  state.mode = 'dead';
+  state.deathCause = 'Fan blade. That is all.';
+}
+if (import.meta.env.DEV && params.get('shots') === 'win') {
+  setCharacter(state, PRESETS.a!);
+  state.mode = 'win_game';
+  state.message = 'Hatch open. Mira is safe.';
 }
 const creatorPreset = params.get('creator');
 if (import.meta.env.DEV && creatorPreset && PRESETS[creatorPreset]) {
@@ -60,7 +71,6 @@ if (import.meta.env.DEV && creatorPreset && PRESETS[creatorPreset]) {
 
 let accum = 0;
 let last = performance.now();
-let prevMsg = '';
 
 async function ensureAudio(): Promise<void> {
   await sfx.unlock();
@@ -80,6 +90,32 @@ window.addEventListener('keydown', (e) => {
 
 function uiMode(): boolean {
   return state.mode !== 'play' && state.mode !== 'paused';
+}
+
+function handleFx(): void {
+  const fx = drainFx(state);
+  const cx = VIEW_W / 2;
+  const cy = VIEW_H * 0.62;
+  for (const e of fx) {
+    if (e === 'dust') {
+      renderer.particles.spawn('dust', cx + (Math.random() - 0.5) * 40, VIEW_H - 30, 3);
+      sfx.dust();
+    } else if (e === 'spark') {
+      renderer.particles.spawn('spark', cx, cy, 5);
+      sfx.spark();
+    } else if (e === 'steam') {
+      renderer.particles.spawn('steam', cx + (Math.random() - 0.5) * 60, cy, 2);
+      sfx.steam();
+    } else if (e === 'hit') {
+      renderer.particles.spawn('hit', cx, cy, 6);
+      sfx.hurt();
+    } else if (e === 'pickup') sfx.pickup();
+    else if (e === 'step') sfx.step();
+    else if (e === 'fan') sfx.fan();
+    else if (e === 'win') sfx.win();
+    else if (e === 'ui') sfx.uiTick();
+  }
+  renderer.particles.update(DT);
 }
 
 function tick(frame = input.frame(uiMode())): void {
@@ -114,25 +150,15 @@ function tick(frame = input.frame(uiMode())): void {
     return;
   }
 
-  if (state.mode === 'play') {
-  if (!input.locked) input.requestLock();
-  }
-  if (state.mode === 'paused' && frame.pause) {
-    state.mode = 'play';
-    return;
-  }
+  if (state.mode === 'play' && !input.locked) input.requestLock();
 
   if (state.mode !== 'paused') {
     stepGame(state, frame, DT);
+  } else if (frame.pause) {
+    state.mode = 'play';
   }
 
-  if (state.message && state.message !== prevMsg && state.messageT > 0) {
-    if (state.message.includes('Picked') || state.message.includes('Fuse') || state.message.includes('Fan')) sfx.pickup();
-    if (state.mode === 'win_game' || state.mode === 'win_level') sfx.win();
-    if (state.mode === 'dead') sfx.hurt();
-  }
-  prevMsg = state.message ?? '';
-  if (state.flash > 0.07 && state.player.health < 1) sfx.hurt();
+  handleFx();
 }
 
 function loop(now: number): void {
@@ -148,7 +174,6 @@ function loop(now: number): void {
   } else {
     renderer.draw(state, { locked: input.locked });
   }
-  document.body.dataset.mode = state.mode;
   requestAnimationFrame(loop);
 }
 

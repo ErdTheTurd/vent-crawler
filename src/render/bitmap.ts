@@ -1,4 +1,4 @@
-import { pal } from './palette';
+import { palSolid } from './palette';
 
 export type Bitmap = string[];
 
@@ -41,7 +41,7 @@ export function drawCanvas(ctx: CanvasRenderingContext2D, c: PixelCanvas, x: num
     for (let px = 0; px < c.w; px++) {
       const ch = c.data[py]![px];
       if (!ch || ch === '.') continue;
-      ctx.fillStyle = pal(ch);
+      ctx.fillStyle = palSolid(ch);
       ctx.fillRect(x + px * scale, y + py * scale, scale, scale);
     }
   }
@@ -53,7 +53,7 @@ export function drawBitmap(ctx: CanvasRenderingContext2D, bm: Bitmap, x: number,
     for (let px = 0; px < row.length; px++) {
       const ch = row[px]!;
       if (ch === '.') continue;
-      ctx.fillStyle = pal(ch);
+      ctx.fillStyle = palSolid(ch);
       ctx.fillRect(x + px * scale, y + py * scale, scale, scale);
     }
   }

@@ -34,6 +34,7 @@ export interface Player {
   crawlPhase: number;
   hasBolt: boolean;
   hasFuse: boolean;
+  bob: number;
 }
 
 export type GameMode =
@@ -46,6 +47,8 @@ export type GameMode =
   | 'win_game'
   | 'dead'
   | 'paused';
+
+export type FxEvent = 'dust' | 'spark' | 'steam' | 'hit' | 'pickup' | 'step' | 'fan' | 'win' | 'ui';
 
 export interface GameState {
   mode: GameMode;
@@ -63,13 +66,17 @@ export interface GameState {
   died: boolean;
   deathCause: string;
   flash: number;
+  shake: number;
   storyPage: number;
+  fx: FxEvent[];
 }
 
 export interface InputFrame {
   forward: number;
   strafe: number;
   turn: number;
+  lookYaw: number;
+  lookPitch: number;
   pitchDelta: number;
   interact: boolean;
   interactHeld: boolean;

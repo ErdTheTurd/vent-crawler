@@ -1,11 +1,17 @@
+import { MOUSE_SENS } from '../game/constants';
 import type { InputFrame } from '../game/types';
 
+/**
+ * Mouse look matches Red Hot: accumulate movementX/Y while pointer-locked,
+ * consume each frame, apply MOUSE_SENS (0.0024) as yaw/pitch radians.
+ */
 export class InputManager {
   private keys = new Set<string>();
-  private lookAccum = 0;
-  private pitchAccum = 0;
+  private mouseDx = 0;
+  private mouseDy = 0;
   private interactPressed = false;
   private confirmPressed = false;
+  private pausePressed = false;
   private pointerLocked = false;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -20,8 +26,8 @@ export class InputManager {
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.pointerLocked) return;
-      this.lookAccum += e.movementX;
-      this.pitchAccum += e.movementY;
+      this.mouseDx += e.movementX || 0;
+      this.mouseDy += e.movementY || 0;
     });
   }
 
@@ -38,6 +44,15 @@ export class InputManager {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  /** Red Hot: consume and clear mouse delta for this frame. */
+  consumeMouseDelta(): { dx: number; dy: number } {
+    const dx = this.mouseDx;
+    const dy = this.mouseDy;
+    this.mouseDx = 0;
+    this.mouseDy = 0;
+    return { dx, dy };
+  }
+
   frame(uiMode: boolean): InputFrame {
     const k = this.keys;
     let forward = 0;
@@ -50,10 +65,10 @@ export class InputManager {
     if (k.has('ArrowLeft')) turn -= 1;
     if (k.has('ArrowRight')) turn += 1;
 
-    const lookDelta = uiMode ? 0 : this.lookAccum;
-    const pitchDelta = uiMode ? 0 : this.pitchAccum * 0.001;
-    this.lookAccum = 0;
-    this.pitchAccum = 0;
+    const { dx, dy } = uiMode ? { dx: 0, dy: 0 } : this.consumeMouseDelta();
+    // Red Hot: yaw -= dx * sens, pitch -= dy * sens (applied in sim as lookYaw/lookPitch)
+    const lookYaw = -dx * MOUSE_SENS;
+    const lookPitch = -dy * MOUSE_SENS;
 
     const interactNow = k.has('KeyE') || k.has('Space');
     const interactEdge = interactNow && !this.interactPressed;
@@ -63,16 +78,22 @@ export class InputManager {
     const confirmEdge = confirmNow && !this.confirmPressed;
     this.confirmPressed = confirmNow;
 
+    const pauseNow = k.has('Escape');
+    const pauseEdge = pauseNow && !this.pausePressed;
+    this.pausePressed = pauseNow;
+
     return {
       forward,
       strafe,
-      turn: turn + lookDelta * 0.0018,
-      pitchDelta,
+      turn,
+      lookYaw,
+      lookPitch,
+      pitchDelta: lookPitch,
       interact: interactEdge,
       interactHeld: interactNow,
-      pause: k.has('Escape'),
+      pause: pauseEdge,
       confirm: confirmEdge || interactEdge,
-      back: k.has('Backspace') || k.has('Escape'),
+      back: k.has('Backspace') || pauseEdge,
       menuUp: k.has('KeyW') || k.has('ArrowUp'),
       menuDown: k.has('KeyS') || k.has('ArrowDown'),
       menuLeft: k.has('KeyA') || k.has('ArrowLeft'),

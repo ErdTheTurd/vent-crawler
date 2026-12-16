@@ -1,4 +1,4 @@
-import { pal } from './palette';
+import { palSolid } from './palette';
 
 /** Hand-cut title glyphs, 8×10, VENT letters. */
 const LETTER: Record<string, string[]> = {
@@ -136,7 +136,7 @@ export function drawLogoWord(
       const line = g[row]!;
       for (let col = 0; col < line.length; col++) {
         if (line[col] !== '#') continue;
-        ctx.fillStyle = pal(shade);
+        ctx.fillStyle = palSolid(shade);
         ctx.fillRect(x + col * scale, y + row * scale + Math.max(1, Math.floor(scale / 3)), scale, scale);
       }
     }
@@ -144,7 +144,7 @@ export function drawLogoWord(
       const line = g[row]!;
       for (let col = 0; col < line.length; col++) {
         if (line[col] !== '#') continue;
-        ctx.fillStyle = pal(face);
+        ctx.fillStyle = palSolid(face);
         ctx.fillRect(x + col * scale, y + row * scale, scale, scale);
       }
     }
