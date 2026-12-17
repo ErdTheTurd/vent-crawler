@@ -40,6 +40,8 @@ export interface Player {
 export type GameMode =
   | 'title'
   | 'creator'
+  | 'join'
+  | 'lobby'
   | 'story'
   | 'level_intro'
   | 'play'
@@ -49,6 +51,8 @@ export type GameMode =
   | 'paused';
 
 export type FxEvent = 'dust' | 'spark' | 'steam' | 'hit' | 'pickup' | 'step' | 'fan' | 'win' | 'ui';
+
+export type CoopMode = 'solo' | 'host' | 'client';
 
 export interface GameState {
   mode: GameMode;
@@ -69,7 +73,20 @@ export interface GameState {
   shake: number;
   storyPage: number;
   fx: FxEvent[];
+  /** solo = offline; host/client = Supabase room */
+  coop: CoopMode;
+  roomCode: string;
+  /** Co-op spawn lane (0 = solo / first). */
+  spawnSlot: number;
+  /** Set by sim when local player completes a shared pickup/fan; main broadcasts then clears. */
+  netOutbox: NetOutEvent[];
 }
+
+export type NetOutEvent =
+  | { t: 'pickup'; kind: 'bolt' | 'fuse'; cx: number; cy: number }
+  | { t: 'fan' }
+  | { t: 'win_level' }
+  | { t: 'win_game' };
 
 export interface InputFrame {
   forward: number;

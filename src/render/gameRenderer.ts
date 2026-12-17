@@ -2,6 +2,8 @@ import type { CharacterData } from '../character/types';
 import type { GameState } from '../game/types';
 import { storyLines } from '../game/sim';
 import { composePortrait } from '../character/parts';
+import type { RemotePeer } from '../net/types';
+import type { PresenceMeta } from '../net/types';
 import { drawBitmap } from './bitmap';
 import { drawText, drawTextCentered, wrapLines } from './font';
 import { drawHands, drawHud } from './hud';
@@ -9,6 +11,7 @@ import { drawLogoWord } from './logo';
 import { palSolid } from './palette';
 import { ParticleBag } from './particles';
 import { renderView } from './raycast';
+import type { JoinPrompt, LobbyScreen, TitleMenu } from '../ui/lobby';
 
 export class GameRenderer {
   private off: HTMLCanvasElement;
@@ -17,7 +20,11 @@ export class GameRenderer {
   readonly viewH: number;
   readonly particles = new ParticleBag();
 
-  constructor(private canvas: HTMLCanvasElement, viewW: number, viewH: number) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    viewW: number,
+    viewH: number,
+  ) {
     this.viewW = viewW;
     this.viewH = viewH;
     this.off = document.createElement('canvas');
@@ -33,15 +40,33 @@ export class GameRenderer {
     this.blitToScreen(0);
   }
 
-  draw(state: GameState, ui: { locked: boolean }): void {
+  draw(
+    state: GameState,
+    ui: {
+      locked: boolean;
+      titleMenu?: TitleMenu | null;
+      joinPrompt?: JoinPrompt | null;
+      lobby?: LobbyScreen | null;
+      remotes?: RemotePeer[];
+      presence?: PresenceMeta[];
+    },
+  ): void {
     const ctx = this.offCtx;
     const w = this.viewW;
     const h = this.viewH;
     const bob = state.mode === 'play' ? state.player.bob * h * 8 : 0;
+    const remotes = (ui.remotes ?? []).filter((p) => p.level === state.levelIndex);
 
     switch (state.mode) {
       case 'title':
-        this.drawTitle(ctx, w, h);
+        this.drawTitle(ctx, w, h, ui.titleMenu ?? null);
+        break;
+      case 'join':
+        this.drawTitle(ctx, w, h, null);
+        ui.joinPrompt?.draw(ctx, w, h);
+        break;
+      case 'lobby':
+        ui.lobby?.draw(ctx, w, h);
         break;
       case 'story':
         this.drawStory(ctx, w, h, state.character);
@@ -51,8 +76,7 @@ export class GameRenderer {
         break;
       case 'play':
       case 'paused':
-        renderView(ctx, w, h, state.map, state.player, state.enemies, state.flash);
-        // Head-bob: shift hands slightly with crawl
+        renderView(ctx, w, h, state.map, state.player, state.enemies, state.flash, remotes);
         drawHands(ctx, w, h, state.character, state.player.crawlPhase + bob);
         this.particles.draw(ctx, palSolid);
         drawHud(
@@ -66,11 +90,16 @@ export class GameRenderer {
           state.map.name,
           state.character.name,
         );
+        if (state.coop !== 'solo' && state.roomCode) {
+          drawText(ctx, `ROOM ${state.roomCode}`, w - 70, h - 9, 'y', 1, null);
+        }
         if (state.flash > 0) {
           ctx.fillStyle = `rgba(139,58,40,${Math.min(0.45, state.flash * 2)})`;
           ctx.fillRect(0, 0, w, h);
         }
-        if (state.mode === 'paused') this.drawPause(ctx, w, h);
+        if (state.mode === 'paused') {
+          this.drawPause(ctx, w, h, state, ui.presence ?? []);
+        }
         if (!ui.locked) {
           drawTextCentered(ctx, 'CLICK TO LOOK', w / 2, h / 2, 'y', 1, '1');
         }
@@ -113,27 +142,28 @@ export class GameRenderer {
     const h = this.viewH;
     ctx.fillStyle = palSolid('1');
     ctx.fillRect(0, 0, w, h);
-    // Clipboard board
     ctx.fillStyle = palSolid('3');
     ctx.fillRect(10, 8, w - 20, h - 16);
     ctx.fillStyle = palSolid('4');
     ctx.fillRect(14, 14, w - 28, h - 28);
-    // Clip
     ctx.fillStyle = palSolid('2');
     ctx.fillRect(w / 2 - 18, 4, 36, 12);
     ctx.fillStyle = palSolid('1');
     ctx.fillRect(w / 2 - 4, 6, 8, 8);
-    // Coffee stain
     ctx.fillStyle = palSolid('r');
     ctx.globalAlpha = 0.25;
     ctx.fillRect(w - 48, h - 40, 14, 10);
     ctx.globalAlpha = 1;
   }
 
-  private drawTitle(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  private drawTitle(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    menu: TitleMenu | null,
+  ): void {
     ctx.fillStyle = palSolid('0');
     ctx.fillRect(0, 0, w, h);
-    // Dented panel strip
     for (let x = 0; x < w; x += 8) {
       ctx.fillStyle = palSolid((x / 8) % 3 === 0 ? '2' : '1');
       ctx.fillRect(x, 0, 7, 18);
@@ -146,20 +176,18 @@ export class GameRenderer {
         ctx.fillRect(x + 1, 14, 3, 2);
       }
     }
-    // Stencil spray title on metal
     ctx.fillStyle = palSolid('2');
-    ctx.fillRect(20, 36, w - 40, 70);
+    ctx.fillRect(20, 28, w - 40, 58);
     ctx.fillStyle = palSolid('1');
-    ctx.fillRect(22, 38, w - 44, 66);
-    drawLogoWord(ctx, 'VENT', w / 2, 44, 'y', 'r', 3);
-    drawLogoWord(ctx, 'CRAWLER', w / 2, 80, '4', '1', 2);
-    // Duct-tape start label
-    ctx.fillStyle = palSolid('3');
-    ctx.fillRect(w / 2 - 70, h - 48, 140, 16);
-    ctx.fillStyle = palSolid('2');
-    ctx.fillRect(w / 2 - 72, h - 50, 144, 4);
-    drawTextCentered(ctx, 'PRESS ENTER', w / 2, h - 44, '1', 1, null);
-    drawTextCentered(ctx, 'HELIO TOWER MAINT.', w / 2, h - 22, '3', 1, null);
+    ctx.fillRect(22, 30, w - 44, 54);
+    drawLogoWord(ctx, 'VENT', w / 2, 34, 'y', 'r', 3);
+    drawLogoWord(ctx, 'CRAWLER', w / 2, 66, '4', '1', 2);
+    if (menu) {
+      menu.draw(ctx, w, h);
+    } else {
+      drawTextCentered(ctx, 'PRESS ENTER', w / 2, h - 44, '1', 1, null);
+    }
+    drawTextCentered(ctx, 'HELIO TOWER MAINT.', w / 2, h - 14, '3', 1, null);
   }
 
   private drawStory(ctx: CanvasRenderingContext2D, w: number, h: number, ch: CharacterData): void {
@@ -183,7 +211,6 @@ export class GameRenderer {
   private drawIntro(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState): void {
     ctx.fillStyle = palSolid('1');
     ctx.fillRect(0, 0, w, h);
-    // Stenciled door placard
     ctx.fillStyle = palSolid('2');
     ctx.fillRect(30, 40, w - 60, 90);
     ctx.fillStyle = palSolid('3');
@@ -196,7 +223,13 @@ export class GameRenderer {
     drawTextCentered(ctx, 'ENTER', w / 2, h - 28, '5', 1, null);
   }
 
-  private drawEnd(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState, final: boolean): void {
+  private drawEnd(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    state: GameState,
+    final: boolean,
+  ): void {
     ctx.fillStyle = palSolid('0');
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = palSolid('2');
@@ -208,7 +241,11 @@ export class GameRenderer {
       drawTextCentered(ctx, line, w / 2, 92 + i * 10, '1', 1, null);
     }
     if (final) drawTextCentered(ctx, 'Mira: next time, stairs.', w / 2, 130, '3', 1, null);
-    drawTextCentered(ctx, 'ENTER', w / 2, h - 28, 'y', 1, null);
+    if (state.coop === 'client' && !final) {
+      drawTextCentered(ctx, 'WAIT FOR HOST', w / 2, h - 28, 'y', 1, null);
+    } else {
+      drawTextCentered(ctx, 'ENTER', w / 2, h - 28, 'y', 1, null);
+    }
   }
 
   private drawDead(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState): void {
@@ -225,12 +262,26 @@ export class GameRenderer {
     drawTextCentered(ctx, 'ENTER TO RETRY', w / 2, h - 28, '3', 1, null);
   }
 
-  private drawPause(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  private drawPause(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    state: GameState,
+    presence: PresenceMeta[],
+  ): void {
     ctx.fillStyle = 'rgba(14,12,10,0.55)';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = palSolid('2');
-    ctx.fillRect(w / 2 - 40, h / 2 - 16, 80, 28);
-    drawTextCentered(ctx, 'PAUSED', w / 2, h / 2 - 8, '5', 1, null);
-    drawTextCentered(ctx, 'ESC', w / 2, h / 2 + 4, '3', 1, null);
+    ctx.fillRect(w / 2 - 70, h / 2 - 40, 140, state.coop !== 'solo' ? 78 : 36);
+    drawTextCentered(ctx, 'PAUSED', w / 2, h / 2 - 32, '5', 1, null);
+    if (state.coop !== 'solo' && state.roomCode) {
+      drawTextCentered(ctx, `ROOM ${state.roomCode}`, w / 2, h / 2 - 18, 'y', 1, null);
+      let y = h / 2 - 4;
+      for (const m of presence.slice(0, 4)) {
+        drawTextCentered(ctx, m.name.slice(0, 8) + (m.host ? ' *' : ''), w / 2, y, '4', 1, null);
+        y += 10;
+      }
+    }
+    drawTextCentered(ctx, 'ESC', w / 2, h / 2 + (state.coop !== 'solo' ? 28 : 4), '3', 1, null);
   }
 }

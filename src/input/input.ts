@@ -9,14 +9,30 @@ export class InputManager {
   private keys = new Set<string>();
   private mouseDx = 0;
   private mouseDy = 0;
-  private interactPressed = false;
-  private confirmPressed = false;
-  private pausePressed = false;
   private pointerLocked = false;
+
+  /** Latched edges from keydown; cleared when frame() consumes them. */
+  private edgeConfirm = false;
+  private edgePause = false;
+  private edgeInteract = false;
+  private edgeMenuUp = false;
+  private edgeMenuDown = false;
+  private edgeMenuLeft = false;
+  private edgeMenuRight = false;
 
   constructor(private canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
+      const repeat = e.repeat;
       this.keys.add(e.code);
+      if (!repeat) {
+        if (e.code === 'Enter') this.edgeConfirm = true;
+        if (e.code === 'Escape') this.edgePause = true;
+        if (e.code === 'KeyE' || e.code === 'Space') this.edgeInteract = true;
+        if (e.code === 'KeyW' || e.code === 'ArrowUp') this.edgeMenuUp = true;
+        if (e.code === 'KeyS' || e.code === 'ArrowDown') this.edgeMenuDown = true;
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.edgeMenuLeft = true;
+        if (e.code === 'KeyD' || e.code === 'ArrowRight') this.edgeMenuRight = true;
+      }
       if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -66,21 +82,24 @@ export class InputManager {
     if (k.has('ArrowRight')) turn += 1;
 
     const { dx, dy } = uiMode ? { dx: 0, dy: 0 } : this.consumeMouseDelta();
-    // Red Hot: yaw -= dx * sens, pitch -= dy * sens (applied in sim as lookYaw/lookPitch)
     const lookYaw = -dx * MOUSE_SENS;
     const lookPitch = -dy * MOUSE_SENS;
 
-    const interactNow = k.has('KeyE') || k.has('Space');
-    const interactEdge = interactNow && !this.interactPressed;
-    this.interactPressed = interactNow;
+    const interact = this.edgeInteract;
+    const confirm = this.edgeConfirm || this.edgeInteract;
+    const pause = this.edgePause;
+    const menuUp = this.edgeMenuUp;
+    const menuDown = this.edgeMenuDown;
+    const menuLeft = this.edgeMenuLeft;
+    const menuRight = this.edgeMenuRight;
 
-    const confirmNow = k.has('Enter');
-    const confirmEdge = confirmNow && !this.confirmPressed;
-    this.confirmPressed = confirmNow;
-
-    const pauseNow = k.has('Escape');
-    const pauseEdge = pauseNow && !this.pausePressed;
-    this.pausePressed = pauseNow;
+    this.edgeConfirm = false;
+    this.edgePause = false;
+    this.edgeInteract = false;
+    this.edgeMenuUp = false;
+    this.edgeMenuDown = false;
+    this.edgeMenuLeft = false;
+    this.edgeMenuRight = false;
 
     return {
       forward,
@@ -89,15 +108,15 @@ export class InputManager {
       lookYaw,
       lookPitch,
       pitchDelta: lookPitch,
-      interact: interactEdge,
-      interactHeld: interactNow,
-      pause: pauseEdge,
-      confirm: confirmEdge || interactEdge,
-      back: k.has('Backspace') || pauseEdge,
-      menuUp: k.has('KeyW') || k.has('ArrowUp'),
-      menuDown: k.has('KeyS') || k.has('ArrowDown'),
-      menuLeft: k.has('KeyA') || k.has('ArrowLeft'),
-      menuRight: k.has('KeyD') || k.has('ArrowRight'),
+      interact,
+      interactHeld: k.has('KeyE') || k.has('Space'),
+      pause,
+      confirm,
+      back: k.has('Backspace') || pause,
+      menuUp,
+      menuDown,
+      menuLeft,
+      menuRight,
     };
   }
 }
