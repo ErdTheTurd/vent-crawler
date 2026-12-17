@@ -1,6 +1,10 @@
+import type { CharacterData } from '../character/types';
+import { composePortrait } from '../character/parts';
 import { FLASHLIGHT_RANGE, FOV } from '../game/constants';
 import { cellAt, isSolid } from '../game/map';
 import type { Cell, Enemy, Player, VentMap } from '../game/types';
+import type { RemotePeer } from '../net/types';
+import { drawTextCentered } from './font';
 import { sampleTex, texColor, TEX, type WallTex } from './textures';
 
 export interface RayHit {
@@ -69,7 +73,6 @@ function wallTex(cell: number, id: number): WallTex {
   if (cell === 2) return TEX.grate;
   if (cell === 3) return TEX.rivet;
   if (cell === 5) return TEX.fan;
-  // Break repeating tiles: mix panels, lights, fan housings, worn alt metal.
   const variant = ((id * 17) ^ (id >> 3)) & 7;
   if (variant === 0) return TEX.light;
   if (variant === 1 || variant === 2) return TEX.rivet;
@@ -86,6 +89,7 @@ export function renderView(
   player: Player,
   enemies: Enemy[],
   flash: number,
+  remotes: RemotePeer[] = [],
 ): void {
   ctx.fillStyle = '#0a0a14';
   ctx.fillRect(0, 0, w, h);
@@ -130,7 +134,15 @@ export function renderView(
     }
   }
 
-  drawSprites(ctx, w, h, map, player, enemies, zbuf, halfH, pitchOff);
+  drawSprites(ctx, w, h, map, player, enemies, remotes, zbuf, halfH);
+}
+
+interface WorldSprite {
+  x: number;
+  y: number;
+  dist: number;
+  kind: 'pickup' | 'exit' | 'rat' | 'drone' | 'peer';
+  peer?: RemotePeer;
 }
 
 function drawSprites(
@@ -140,11 +152,11 @@ function drawSprites(
   map: VentMap,
   player: Player,
   enemies: Enemy[],
+  remotes: RemotePeer[],
   zbuf: Float32Array,
   halfH: number,
-  pitchOff: number,
 ): void {
-  const sprites: { x: number; y: number; dist: number; kind: string }[] = [];
+  const sprites: WorldSprite[] = [];
   for (let iy = 0; iy < map.h; iy++) {
     for (let ix = 0; ix < map.w; ix++) {
       const c = map.cells[iy * map.w + ix]!;
@@ -157,42 +169,70 @@ function drawSprites(
     if (e.hp <= 0) continue;
     sprites.push({ x: e.x, y: e.y, dist: 0, kind: e.kind });
   }
+  for (const p of remotes) {
+    sprites.push({ x: p.x, y: p.y, dist: 0, kind: 'peer', peer: p });
+  }
   for (const s of sprites) {
     s.dist = (player.x - s.x) ** 2 + (player.y - s.y) ** 2;
   }
   sprites.sort((a, b) => b.dist - a.dist);
 
-  const sin = Math.sin(player.angle);
-  const cos = Math.cos(player.angle);
+  const dirX = Math.cos(player.angle);
+  const dirY = Math.sin(player.angle);
+  const planeX = -dirY * 0.66;
+  const planeY = dirX * 0.66;
 
   for (const s of sprites) {
     const spriteX = s.x - player.x;
     const spriteY = s.y - player.y;
-    const invDet = 1 / (cos * 0.66 - sin * 0);
-    const transformX = invDet * (0.66 * spriteX - 0 * spriteY);
-    const transformY = invDet * (-0 * spriteX + cos * spriteY);
+    const invDet = 1 / (planeX * dirY - dirX * planeY);
+    const transformX = invDet * (dirY * spriteX - dirX * spriteY);
+    const transformY = invDet * (-planeY * spriteX + planeX * spriteY);
     if (transformY <= 0.1) continue;
     const spriteScreenX = Math.floor((w / 2) * (1 + transformX / transformY));
-    const spriteH = Math.abs(Math.floor(h / transformY));
-    const drawStartY = -spriteH / 2 + halfH + pitchOff * 0;
-    const spriteW = spriteH;
+    const isPeer = s.kind === 'peer';
+    const spriteH = Math.abs(Math.floor((h * (isPeer ? 1.45 : 1)) / transformY));
+    const drawStartY = Math.floor(-spriteH * (isPeer ? 0.55 : 0.5) + halfH);
+    const spriteW = isPeer ? Math.max(8, Math.floor(spriteH * 0.55)) : spriteH;
     const drawStartX = -spriteW / 2 + spriteScreenX;
-    const bm = spriteBitmap(s.kind);
+    const bm = isPeer && s.peer ? peerBitmap(s.peer.character) : spriteBitmap(s.kind);
     const sh = Math.max(0.25, 1 - transformY / FLASHLIGHT_RANGE);
     for (let stripe = 0; stripe < spriteW; stripe++) {
-      const sx = Math.floor(((stripe + drawStartX - spriteScreenX) / spriteW) * bm[0]!.length);
-      if (stripe + drawStartX < 0 || stripe + drawStartX >= w) continue;
-      if (transformY >= zbuf[Math.floor(stripe + drawStartX)]!) continue;
+      const sx = Math.floor((stripe / spriteW) * bm[0]!.length);
+      const col = Math.floor(stripe + drawStartX);
+      if (col < 0 || col >= w) continue;
+      if (transformY >= zbuf[col]!) continue;
       for (let row = 0; row < bm.length; row++) {
         const ch = bm[row]![sx];
         if (!ch || ch === '.') continue;
         const py = Math.floor(drawStartY + (row / bm.length) * spriteH);
         if (py < 0 || py >= h) continue;
         ctx.fillStyle = texColor(ch, sh);
-        ctx.fillRect(stripe + drawStartX, py, 1, 1);
+        ctx.fillRect(col, py, 1, 1);
+      }
+    }
+    if (isPeer && s.peer) {
+      const tagY = Math.max(2, Math.floor(drawStartY) - 9);
+      if (transformY < FLASHLIGHT_RANGE * 0.95) {
+        drawTextCentered(ctx, s.peer.name.slice(0, 8), spriteScreenX, tagY, 'y', 1, '1');
       }
     }
   }
+}
+
+const peerCache = new Map<string, string[]>();
+
+function peerCacheKey(ch: CharacterData): string {
+  return `${ch.skin}${ch.hairStyle}${ch.hairColor}${ch.top}${ch.pants}${ch.accessory}`;
+}
+
+function peerBitmap(ch: CharacterData): string[] {
+  const key = peerCacheKey(ch);
+  let cached = peerCache.get(key);
+  if (cached) return cached;
+  cached = composePortrait(ch);
+  peerCache.set(key, cached);
+  return cached;
 }
 
 function spriteBitmap(kind: string): string[] {
